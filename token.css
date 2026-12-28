@@ -1,0 +1,33 @@
+.atmosfx-panel.afx-token:not(.atmosfx-paintbar){width:min(668px,95vw);top:4vh;right:4vw;height:min(800px,92vh);z-index:145;container-type:inline-size}
+.afx-token .token-work{display:grid;grid-template-columns: minmax(166px, .87fr) minmax(0,1.2fr);gap:14px}
+.afx-token .token-status,.afx-token .token-summary{padding:9px 10px;background:#1f3443;border-radius:6px;color:#cfe8e5;overflow-wrap:anywhere;margin:0 0 10px}
+.afx-token .token-summary{margin:10px 0 0}
+.afx-token .token-note:not(:empty){display:block;color:#ffdc91;margin-bottom:8px}
+.afx-token .token-list{min-width:0;display:grid;gap:4px;align-content:start}
+.afx-token .token-choice{display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:3px}
+.afx-token .token-choice button{min-width:0;padding:4px;font-size:13px;border:1px solid transparent;border-radius:5px;line-height:1.2;background:#182e3d;overflow-wrap:anywhere;white-space:normal}
+.afx-token button.token-name{display:flex;align-items:center;text-align:left;justify-content:flex-start;gap:8px}
+.afx-token .token-name:before{content:"";width:11px;height:11px;border:2px solid var(--tone);border-radius:50%;box-shadow:0 0 7px var(--tone);flex:none;margin:0 3px}
+.afx-token .token-choice button[aria-current=true]{border-color:var(--tone)}
+.afx-token .token-check[aria-pressed=true]{color:#10202a;background:var(--tone);font-weight:bold}
+.afx-token .token-detail{padding:13px;background:#162835;border-radius:9px;min-width:0}
+.afx-token .token-detail h3{margin:0}
+.afx-token .token-detail p{font-size:13px;color:#bacfd8;margin:5px 0 10px}
+.afx-token .token-detail label{margin:9px 0;font-size:13px}
+.afx-token .token-detail input[type=range]{width:100%;margin:1px 0}
+.afx-token .token-swatches{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.afx-token .token-swatches button{width:24px;min-width:0;height:24px;min-height:24px;padding:0;border-radius:50%}
+.afx-token .token-swatches input[type=color]{width:36px;height:27px;min-height:0;padding:1px}
+.afx-token .token-duration{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.afx-token .token-duration input[type=number]{min-width:0;width:100%;padding:5px}
+.afx-token .token-detail .row{margin-top:10px}
+.afx-token button.token-primary{background:#95e6d3;color:#0c2826;font-weight:700}
+.afx-token .token-rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px;margin:6px 0}
+.afx-token .token-rule input,.afx-token .token-rule select{min-width:0;width:100%;margin:0}
+.afx-token .actions{max-height:23vh;overflow:auto}
+@container(max-width:485px){.afx-token .token-work{grid-template-columns:minmax(0,1fr)}.afx-token .token-list{max-height:150px;overflow:auto}.afx-token .token-rule{grid-template-columns:minmax(0,1fr)}}
+.atmosfx-panel.afx-token:has(.afx-token-picker):not(.atmosfx-paintbar){grid-template-rows:auto auto auto minmax(0,1fr) auto}
+.afx-token .afx-token-picker{display:grid;grid-template-columns:minmax(0,1fr);padding:6px 12px;gap:4px;background:#102532}
+.afx-token .afx-token-picker select{min-width:0;width:100%;margin:0}
+.afx-token .afx-token-picker small{color:#a7eadc;overflow-wrap:anywhere;max-height:4em;overflow:auto}
+.afx-token .token-status{max-height:5em;overflow:auto}
