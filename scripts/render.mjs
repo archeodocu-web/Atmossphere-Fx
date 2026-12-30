@@ -1,3 +1,4 @@
+import {weatherLayers,allocateWeather} from "./weather.mjs";
 import {audioFile} from "./show.mjs";
 import {buildSurface} from "./surfaces.mjs";
 import {arrange} from "./depth.mjs";
@@ -95,6 +96,13 @@ const profiles={
   none:[0,0,1],rain:[.09,.16,.42],downpour:[.17,.23,.22],
   storm:[.24,.32,.13],snow:[.05,.08,.28],fog:[.04,.04,.12],sand:[.1,.19,.3]
 };
+function visibleWeather(state){
+  const level=canvas.level?.id??canvas.level?._id;
+  const dark=canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0;
+  return weatherLayers(state).filter(({weather:key})=>
+    (!state.levels?.[key]||state.levels[key]===level)&&
+    (!state.night?.[key]||dark>=(state.threshold?.[key]??.6)));
+}
 function combine(c,other,op="destination-in"){
   const ctx=c.getContext("2d");ctx.save();ctx.globalCompositeOperation=op;
   ctx.drawImage(other,0,0,c.width,c.height);ctx.restore();return c;
@@ -164,13 +172,22 @@ export class AtmosRenderer {
     const s=this.image(group,c);s.alpha=alpha;return s;
   }
   rebuild(state,preview=false) {
-    this.clear();this.original=state;state={...state};if(state.weatherOn===false)state.weather="none";if(state.lightOn===false)state.lightMode="off";this.state=state;this.preview=preview;
+    this.clear();this.original=state;state={...state};if(state.lightOn===false)state.lightMode="off";this.state=state;this.preview=preview;
     const d=canvas.dimensions;if(!d)return;
     const r=this.rect={x:d.sceneX,y:d.sceneY,w:d.sceneWidth,h:d.sceneHeight};
     this.performance=localPerformance();
     const perf=this.performance;
     const preset=perf.profile==="auto"?[PROFILES.eco,PROFILES.balanced,PROFILES.high][this.adaptive.tier]:perf;
-    this.budget=preset.particles;
+    const layers=visibleWeather(state);
+    this.weather=new Map(layers.map(layer=>[layer.weather,layer]));
+    // Shared effects are drawn once, using the strongest visible weather.
+    const dominant=layers.reduce((key,w)=>profiles[w.weather][0]>profiles[key][0]?w.weather:key,"none");
+    const wetness=w=>w.weatherOpacity*Math.min(1,w.weatherDensity);
+    this.rain=layers.filter(w=>["rain","storm"].includes(w.weather)).sort((a,b)=>wetness(b)-wetness(a))[0];
+    this.weatherSource={cover:dominant,ripples:this.rain?.weather};
+    // Leave room for weather even when other emitters exhaust a small budget.
+    const reserve=layers.length?Math.min(Math.ceil(preset.particles*.25),layers.reduce((sum,w)=>sum+w.count,0)):0;
+    this.budget=preset.particles-reserve;
     this.updateFps=perf.profile==="auto"?Math.max(15,Math.min(120,Number(this.targetFps())||60)):preset.fps;
     this.maskResolution=preset.maskScale;
     const gl=canvas.app?.renderer?.gl;
@@ -179,7 +196,7 @@ export class AtmosRenderer {
     this.webgpuActive=false;
     const wantsWebGPU=["webgpu"].includes(perf.backend);
     if(wantsWebGPU && this.gpu && !preview &&
-      ((state.weather!=="none"&&state.weather!=="fog")||state.wind)) {
+      (layers.some(w=>w.weather!=="fog"&&w.weather!=="sand")||state.wind)) {
       if(this.webgpuDevice&&!this.webgpuDevice.closed) {
         this.webgpuActive=true;this.backend="WebGPU";
       } else this.ensureWebGPU();
@@ -188,8 +205,7 @@ export class AtmosRenderer {
     const scale=Math.min(1,(state.quality==="low"?512:1024)*this.maskResolution/Math.max(r.w,r.h));
     this.w=Math.max(1,Math.round(r.w*scale));this.h=Math.max(1,Math.round(r.h*scale));
     const data=this.data=decode(state.mask);
-    const weather=state.weather, rainy=state.weatherDensity>0 && state.weatherOpacity>0 && ["rain","downpour","storm"].includes(weather);
-    const [ambient,cloud]=profiles[weather]||profiles.none;
+    const [ambient]=profiles[dominant];
     this.clean=preview && state.analysisClean!==false;
     if(!this.clean) {
       this.dry=data.includes(TYPES.dry)?maskFrom(data,[TYPES.dry]):null;
@@ -198,7 +214,7 @@ export class AtmosRenderer {
         const g=this.group("water",["water"],waterMask);
         if(["flow","waves","vortex"].includes(state.waterMode))buildSurface(this,"water",g,state);
         else {this.shimmer(g,state.waterStrength,state.waterSpeed,state.waterSize,state.waterDensity);this.water=this.glints[0].tile;}
-        if(rainy)this.ripples.push(this.tile(this.group("ripples",["weather","water"],waterMask),4,.2));
+        if(this.rain)this.ripples.push(this.tile(this.group("ripples",["weather","water"],waterMask),4,.2));
       }
       else if(state.water&&state.waterStrength>0)this.missing.push("Wasserglitzern");
       if(state.darkOn!==false&&state.darkness>0) {
@@ -212,18 +228,20 @@ export class AtmosRenderer {
       buildSky(this);
       if(state.weatherShade && ambient && state.shadeStrength>0) {
         const g=this.group("cover",["weather"],null,true);
-        this.overlay(g,weather==="sand"?"#51341c":"#172339",ambient*state.shadeStrength);
+        this.overlay(g,dominant==="sand"?"#51341c":"#172339",ambient*state.shadeStrength);
         
       }
       if(state.lightMode!=="off"&&state.lightIntensity>0)this.illuminate();
       populate(this,maskFrom);
       if(state.wind&&state.windStrength>0&&state.windDensity>0)this.spawn("wind",Math.ceil(state.windDensity*50),"wind",this.group("wind",["wind"]));
-      const count={rain:650,storm:650,snow:520,fog:60,sand:1300}[weather];
-      if(count&&state.weatherDensity>0&&state.weatherOpacity>0) {
-        const g=this.group("weather",["weather"]);
-        const q=state.quality==="low"?.45:state.quality==="high"?1.5:1;
-        this.spawn(weather,Math.max(1,Math.round(count*q*(weather==="sand"?Math.min(1,state.weatherDensity):state.weatherDensity))),"weather",g);
-        if(weather==="storm" && state.flashes && !canvas.photosensitiveMode)this.flash=this.overlay(g,"#deedff",0);
+      this.budget=preset.particles;
+      const regions=layers.map(w=>fieldZones(state,w.weather,"weather",r));
+      const requests=layers.map((w,i)=>Math.ceil(w.count*localCount(regions[i],r)));
+      const counts=allocateWeather(requests,this.budget-this.spawned);
+      for(const [i,layer] of layers.entries()){
+        const key=layer.weather,g=this.group(key,["weather"]);
+        this.spawn(key,counts[i],key,g,regions[i]);
+        if(key==="storm"&&layer.flashes&&!canvas.photosensitiveMode)this.flash=this.overlay(g,"#deedff",0);
       }
       const colorGroups={sky:"sky",sun:"clouds",water:"water",light:state.lightMode,cast:"cast",darkness:"dark",cover:"weatherShade",...Object.fromEntries(Object.keys(state.ambient||{}).map(k=>[k,k]))};
       for(const [group,key] of Object.entries(colorGroups)){
@@ -371,18 +389,22 @@ export class AtmosRenderer {
   // Estimate shadows from the supplied footprints. Keep the direction fixed in wind.
   project() {
     const c=surface(this.w,this.h),ctx=c.getContext("2d"),r=this.rect;
-    const v=direction(this.state.shadowAngle), len=this.state.shadowLength*Math.min(r.w,r.h);
+    const v=direction(this.state.shadowAngle), len=Math.min(.16,this.state.shadowLength)*Math.min(r.w,r.h);
     const dx=v.x*len*this.w/r.w,dy=v.y*len*this.h/r.h;
     const base=maskFrom(this.data,[TYPES.roof,TYPES.vegetation]);
     for(const label of [TYPES.roof,TYPES.vegetation]) {
+      if(!this.data.includes(label))continue;
       const source=maskFrom(this.data,[label]), factor=label===TYPES.roof?1:.8;
-      for(let i=1;i<=16;i++)ctx.drawImage(source,dx*factor*i/16,dy*factor*i/16,this.w,this.h);
+      // Start at the footprint. A step never skips a mask pixel, even at full length.
+      const stride=Math.max(1,Math.min(this.w,this.h)/SIZE);
+      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*factor/stride));
+      for(let i=0;i<=steps;i++)ctx.drawImage(source,dx*factor*i/steps,dy*factor*i/steps,this.w,this.h);
     }
     const result=surface(this.w,this.h),out=result.getContext("2d");
     out.filter="blur("+Math.max(0,Math.min(this.w,this.h)*(this.state.castBlur??.0015))+"px)";out.drawImage(c,0,0);out.filter="none";
     out.globalCompositeOperation="source-in";out.fillStyle="#10182b";out.fillRect(0,0,this.w,this.h);
     out.globalCompositeOperation="source-over";combine(result,base,"destination-out");
-    const factor=(profiles[this.state.weather]||profiles.none)[2];
+    const factor=Math.min(1,...Array.from(this.weather.keys(),key=>profiles[key][2]));
     if(factor<1 && this.state.weatherShade) {
       out.globalAlpha=.42*(1-factor)*this.state.shadeStrength;
       combine(result,this.area("weather"),"destination-out");out.globalAlpha=1;
@@ -393,9 +415,13 @@ export class AtmosRenderer {
     this.randomSeed=(Math.imul(this.randomSeed,1664525)+1013904223)>>>0;
     return this.randomSeed/4294967296;
   }
-  spawn(kind,count,key,group,opacity=.27) {
-    const regions=fieldZones(this.state,key==="weather"?this.state.weather:key,key,this.rect),draw=()=>this.random();
-    count=Math.max(0,Math.min(Math.ceil(count*localCount(regions,this.rect)),this.budget-this.spawned));
+  spawn(kind,count,key,group,regions=null) {
+    const layer=this.weather.get(key),draw=()=>this.random();
+    if(!regions){
+      regions=fieldZones(this.state,key,key,this.rect);
+      count=Math.ceil(count*localCount(regions,this.rect));
+    }
+    count=Math.max(0,Math.min(count,this.budget-this.spawned));
     this.spawned+=count;
     if(!count)return;
     const records=[];
@@ -416,7 +442,7 @@ export class AtmosRenderer {
       const soft=kind==="fog";
       const flake=kind==="sand"||kind==="snow";
       // Increase grains per sprite even after reaching the local sprite budget.
-      const packets=Math.min(6,Math.max(1,this.state.weatherDensity));
+      const packets=Math.min(6,Math.max(1,layer?.weatherDensity??1));
       const textureIndex=kind==="sand"?11+Math.floor(packets)+(i%20<Math.round((packets%1)*20)?1:0):soft?9+i%3:wind?6:flake?2:1;
       const s=useGPU?{alpha:1,tint:0xffffff,width:0,height:0}:new PIXI.Sprite(this.textures[textureIndex]);
       if(!useGPU){s.anchor.set(.5);group.addChild(s);}
@@ -426,7 +452,7 @@ export class AtmosRenderer {
         u=Math.cos(angle)*dist;v=Math.sin(angle)*dist;
       }
       const p={s,key,kind,soft,zone,x:zone.x+u*zone.w,y:zone.y+v*zone.h,z:.6+draw()*.8,angle:0};
-      if(!wind&&!isCloud&&this.state.weatherMotion==="straight")p.angle=radians(this.state.weatherAngle);
+      if(!wind&&!isCloud&&layer.weatherMotion==="straight")p.angle=radians(layer.weatherAngle);
       if(soft) {
         s.width=zone.w*(.24+.07*(i%3))*p.z;s.height=zone.h*.23*p.z;
         s.tint=[0xc0ced9,0x99acbf,0xe6eef4][i%3];
@@ -443,11 +469,11 @@ export class AtmosRenderer {
       if(!soft){const scale=localScale(zone,this.rect);s.width*=scale;s.height*=scale}
       if(wind)s.alpha*=this.state.windOpacity;
       else if(!isCloud) {
-        s.alpha*=this.state.weatherOpacity;
-        s.width*=this.state.weatherSize;s.height*=this.state.weatherSize;
+        s.alpha*=layer.weatherOpacity;
+        s.width*=layer.weatherSize;s.height*=layer.weatherSize;
       }
       p.alpha=s.alpha;
-      const hex=this.state.colors?.[key==="weather"?this.state.weather:key];
+      const hex=this.state.colors?.[key];
       if(/^#[0-9a-f]{6}$/i.test(hex||""))s.tint=parseInt(hex.slice(1),16);
       if(useGPU) {
         const velocity=(wind?.32:soft?.024:kind==="sand"?.32:kind==="snow"?.09:.52)*Math.min(dim,zone.w,zone.h)*p.z;
@@ -517,11 +543,12 @@ export class AtmosRenderer {
   movement(key) {
     const s=this.state, active=s.wind && s.windStrength>0;
     if(key==="wind")return {mode:s.windMotion,deg:s.windDirection,factor:s.windStrength*s.windSpeed};
-    if(s.weatherMotion==="wind") {
-      if(active)return {mode:s.windMotion,deg:s.windDirection,factor:s.weatherSpeed*(.5+s.windStrength)*s.windSpeed};
-      return {mode:"straight",deg:["fog","sand"].includes(s.weather)?90:180,factor:s.weatherSpeed};
+    const w=this.weather.get(key);
+    if(w.weatherMotion==="wind") {
+      if(active)return {mode:s.windMotion,deg:s.windDirection,factor:w.weatherSpeed*(.5+s.windStrength)*s.windSpeed};
+      return {mode:"straight",deg:["fog","sand"].includes(key)?90:180,factor:w.weatherSpeed};
     }
-    return {mode:s.weatherMotion,deg:s.weatherAngle,factor:s.weatherSpeed};
+    return {mode:w.weatherMotion,deg:w.weatherAngle,factor:w.weatherSpeed};
   }
   areaSurface(areas,w,h) {
     const r=this.rect,c=surface(w,h),ctx=c.getContext("2d");
@@ -610,7 +637,7 @@ export class AtmosRenderer {
   group(name,keys,material=null,lights=false) {
     const group=this.groups[name]=new PIXI.Container();group.eventMode="none";this.root.addChild(group);
     // Hard single circles use a stencil, including for GPU particle meshes.
-    if(name==="weather"&&!this.dry&&!this.state.sources?.[this.state.weather]?.inner){
+    if(this.weather.has(name)&&!this.dry&&!this.state.sources?.[name]?.inner){
       const areas=this.state.areas.filter(a=>!a.target||["all","weather"].includes(a.target));
       const a=areas[0],r=this.rect;
       if(areas.length===1&&!a.points?.length&&!a.walls&&!a.bleed&&a.feather===0&&a.r>0){
@@ -625,13 +652,13 @@ export class AtmosRenderer {
       }
     }
     // Avoid a full-screen alpha-filter pass on unbounded particles.
-    const key=({weather:this.state.weather,light:this.state.lightMode,cover:"weatherShade",sun:"clouds",darkness:"dark",ripples:"water"})[name]||name;
+    const key=({light:this.state.lightMode,cover:"weatherShade",sun:"clouds",darkness:"dark",ripples:"water"})[name]||name;
     const rings=[];
-    for(const effect of new Set([key,...(name==="sun"?["sky"]:name==="cover"||name==="ripples"?[this.state.weather]:[])])){
+    for(const effect of new Set([key,...(name==="sun"?["sky"]:this.weatherSource[name]?[this.weatherSource[name]]:[])])){
       const src=this.state.sources?.[effect];
       if(!src?.mode||src.mode==="normal")continue;
       if(src.inner>0||["cyclone","reverseStorm","sandSpin","sandReverse"].includes(src.mode)){
-        const target=effect===this.state.weather?"weather":effect==="clouds"?"sky":effect==="water"?"water":keys[0];
+        const target=this.weather.has(effect)?"weather":effect==="clouds"?"sky":effect==="water"?"water":keys[0];
         rings.push(fieldZones(this.state,effect,target,this.rect));
       }
     }
@@ -658,7 +685,7 @@ export class AtmosRenderer {
     const playing=this.sounds??=new Map(),s=this.state;
     const active=new Set();
     if(!this.clean&&this.root.visible)for(const [name,group] of Object.entries(this.groups)){
-      const key=({weather:s.weather,light:s.lightMode,sun:"clouds",cover:"weatherShade",darkness:"dark"})[name]||name;
+      const key=({light:s.lightMode,sun:"clouds",cover:"weatherShade",darkness:"dark"})[name]||name;
       const cfg=s.sounds?.[key];if(!group.visible||!cfg?.file)continue;
       const id=JSON.stringify([key,cfg]);active.add(id);
       if(!playing.has(id))playing.set(id,audioFile(cfg.file,cfg.volume,true));
@@ -666,7 +693,13 @@ export class AtmosRenderer {
     for(const [id,end] of playing)if(!active.has(id)){end();playing.delete(id)}
   }
   updateDark() {
-    if(this.state)arrange(this);
+    if(!this.state||!this.weather)return;
+    const visible=visibleWeather(this.state);
+    if(visible.length!==this.weather.size||visible.some(w=>!this.weather.has(w.weather))){
+      this.rebuild(this.original,this.preview);
+      return;
+    }
+    arrange(this);
     if(!this.lightMasks.length)return;
     const r=this.rect;
     const polygons=[];
@@ -716,28 +749,29 @@ export class AtmosRenderer {
       tile.alpha=alpha*(.16+.84*(.5+.5*Math.sin(this.elapsed*speed*rate+phase))**2);
     for(const ring of this.ripples) {
 
-      ring.alpha=s.weatherOpacity*Math.min(1,s.weatherDensity)*(.44+.25*Math.sin(this.elapsed*3.1))*s.waterStrength;
+      ring.alpha=this.rain.weatherOpacity*Math.min(1,this.rain.weatherDensity)*(.44+.25*Math.sin(this.elapsed*3.1))*s.waterStrength;
     }
-    const weather=this.movement("weather"),wind=this.movement("wind");
+    const wind=this.movement("wind");
+    for(const [key,layer] of this.weather)layer.motion=this.movement(key);
     const day=s.wind&&s.windStrength>0?wind:{mode:"straight",deg:90,factor:.6};
     const particleStart=measure?performance.now():0;
     for(const {batch,texture,key} of this.webgpuBatches) {
       if(this.webgpuFailed)break;
       try {
-        const changed=batch.update(this.elapsed-this.started,key==="wind"?wind:key==="sun"?day:weather);
+        const changed=batch.update(this.elapsed-this.started,key==="wind"?wind:key==="sun"?day:this.weather.get(key).motion);
         // Pixi imports the canvas into its WebGL texture on the next render.
         if(changed)texture.baseTexture.update();
       } catch(err){this.failWebGPU(err.message);}
     }
     for(const {mesh,key,kind} of this.gpuBatches) {
-      const motion=key==="wind"?wind:key==="sun"?day:weather;
+      const motion=key==="wind"?wind:key==="sun"?day:this.weather.get(key).motion;
       const u=movementUniforms(motion),uniforms=mesh.shader.uniforms;
       uniforms.uTime=this.elapsed-this.started;
       uniforms.uMode=u.mode;uniforms.uFactor=u.factor;
       uniforms.uDir[0]=u.dir[0];uniforms.uDir[1]=u.dir[1];
     }
     for(const list of [this.particles,this.windLines,this.clouds])for(const p of list) {
-      const motion=p.key==="wind"?wind:p.key==="sun"?day:weather;
+      const motion=p.key==="wind"?wind:p.key==="sun"?day:this.weather.get(p.key).motion;
       const speed=p.kind==="wind"?.32:p.soft?.024:p.kind==="sand"?.32:p.kind==="snow"?.09:.52;
       const unit=Math.min(dim,p.zone.w,p.zone.h);
       advance(p,step,motion.mode,motion.deg,speed*unit*motion.factor*p.z);
@@ -758,8 +792,8 @@ export class AtmosRenderer {
     if(this.groups.sun)this.groups.sun.alpha=(1-night)*(s.cloudOpacity??1);
     if(this.groups.cover)this.groups.cover.alpha=1-.6*night;
     if(this.flash) {
-      const t=(clockMs()/1000)%s.flashInterval;
-      this.flash.alpha=canvas.photosensitiveMode?0:Math.max(0,1-t/.48)*s.flashStrength;
+      const storm=this.weather.get("storm"),t=(clockMs()/1000)%storm.flashInterval;
+      this.flash.alpha=canvas.photosensitiveMode?0:Math.max(0,1-t/.48)*storm.flashStrength;
       if(this.groups.cover)this.groups.cover.alpha*=Math.max(0,1-this.flash.alpha*2.7);
     }
     if(measure)this.cpuMs=performance.now()-started;

@@ -8,7 +8,7 @@ export function normalize(raw={}) {
   const state={sky:false,cloudOpacity:1,skyDensity:1,skySize:1,skyOpacity:.65,skySpeed:1,skyAngle:90,waterSpeed:1,waterSize:1,weather:"none",quality:"medium",water:false,waterStrength:.65,sun:false,
     darkness:0,mask:"",locks:"",wind:false,windStrength:.5,waterDensity:1,rayStrength:1,lightWash:.45,
     analysisClean:true,weatherShade:true,shadeStrength:.75,cast:false,shadowAngle:135,
-    shadowLength:.035,weatherMotion:"wind",weatherAngle:180,weatherSpeed:1,
+    shadowLength:.018,weatherMotion:"wind",weatherAngle:180,weatherSpeed:1,
     windMotion:"straight",flashes:true,weatherDensity:1,weatherSize:1,weatherOpacity:1,
     windDensity:1,windSpeed:1,windOpacity:1,lightMode:"off",lightIntensity:.6,lightDirection:135,
     lightSpeed:1,lightDuration:0,lightStart:0,lightColor:"#ffcb78",lightFocus:.6,

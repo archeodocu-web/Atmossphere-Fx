@@ -7,17 +7,21 @@
 
 Atmosphere FX
 Wetter, Licht und bewegte Effekte für Foundry VTT 14
-Modulversion 0.14.0 · Deutsch · Keine weiteren Module erforderlich
+Modulversion 0.15.0 · Deutsch · Keine weiteren Module erforderlich
 
 Auf dem Marktplatz herrscht noch Sonnenschein. Dann ziehen Wolken über die Dächer, der Wind treibt Blätter durch die Gassen und am Hafen beginnt es zu regnen. Du kannst diesen Wechsel während der Spielrunde auf derselben Karte zeigen.
 
 Atmosphere FX bündelt die Werkzeuge dafür unter einem Wettersymbol. Als Spielleitung entscheidest du, wo ein Effekt erscheint, wie lange er bleibt und wann die Gruppe ihn sieht. Das kann die ganze Szene sein, ein einzelner Fluss oder der grüne Schimmer um eine vergiftete Figur.
 In einer Minute zum ersten Regen
 1. Öffne als Spielleitung eine Szene und klicke links auf das Wettersymbol. Daneben erscheint eine zweite Leiste. Wenn du mit der Maus über ein Symbol fährst, siehst du den Namen des Werkzeugs.
-2. Öffne Partikeleffekte. Klicke neben Regen auf den Ein/Aus-Schalter. Orange zeigt dir, dass der Effekt eingeschaltet ist. Jetzt siehst zunächst nur du den Regen.
+2. Öffne Partikeleffekte. Klicke neben Regen auf den Ein/Aus-Schalter. Orange zeigt dir, dass der Effekt eingeschaltet ist. Zunächst siehst nur du den Regen.
 3. Klicke auf das Bild oder den Namen Regen. Stell die Dichte für mehr oder weniger Tropfen ein. Mit Deckkraft bestimmst du, wie deutlich sie vor der Karte zu sehen sind.
 4. Schalte bei Bedarf Wolken hinzu. Über Für alle übernehmen speicherst du die Änderungen für die Szene. Mit Verwerfen kehrst du zum letzten gespeicherten Stand zurück.
-Um den Regen später zu beenden, schalte ihn wieder aus und klicke erneut auf Für alle übernehmen. Die Wolken können dabei weiterziehen.
+Um den Regen später zu beenden, schalte ihn wieder aus und klicke erneut auf Für alle übernehmen. Andere eingeschaltete Effekte laufen weiter.
+
+Regen und Nebel gleichzeitig
+
+Schalte unter Partikeleffekte → Wetter zuerst Regen und dann Nebel ein. Du kannst beide getrennt regeln und einzeln ausschalten. Auch Gewitter, Schnee und Sandsturm lassen sich frei kombinieren. Gezeichnete Wetterbereiche gelten für alle gemeinsam. Die aktiven Effekte teilen sich das lokale Partikelbudget. Wetterabdunklung und Regenringe werden jeweils einmal angezeigt.
 Welches Werkzeug brauche ich?
 Was du zeigen möchtest	Wo du es findest
 Regen, Schnee, Nebel, Blätter, Glut oder Tiere	Partikeleffekte
@@ -40,14 +44,16 @@ Vier Ideen für deine Spielrunde
 Schalte den Regen ein. Öffne Bereiche und wähle als Effekt Wetter. Stelle die Art auf Hier aussparen und zeichne mit Vieleck den Grundriss der Taverne nach. Prüfe den Rand und übernimm die Änderung.
 
 Für Nebel, der nur auf dem Friedhof liegen soll, wählst du stattdessen Nur innerhalb zeigen. Mit Weicher Rand innen blendest du den Nebel zum Rand hin aus. Der Auslauf nach außen lässt ihn ein Stück über die gezeichnete Grenze ziehen.
-2. Ein Fluss mit Fischen zwischen blauen Dächern
-Öffne Flächen und Wasser → Karte analysieren. Die Analyse schätzt anhand der Bildfarben, was Wasser, Dach oder Vegetation sein könnte. In der Vorschau steht Blau für Wasser, Rot für Dächer und Grün für Pflanzen.
+2. Ein Fluss mit Fischen zwischen Häusern
+Öffne Flächen und Wasser → Karte analysieren. Die Analyse sucht nach kompakten Dachflächen mit klaren Kanten in beliebiger Farbe. Wasser und Vegetation schätzt sie anhand der Bildfarben. In der Vorschau steht Blau für Wasser, Rot für Dächer und Grün für Pflanzen.
 
-Wenn ein blaues Dach als Wasser erscheint, male mit Dach malen darüber. Fehlende Flussstücke ergänzt du mit Wasser malen. Mit Rückgängig nimmst du den letzten Pinselstrich zurück. Fertig beendet das Zeichnen.
+Wenn ein Dach fehlt, male mit Dach malen darüber. Fehlende Flussstücke ergänzt du mit Wasser malen. Mit Rückgängig nimmst du den letzten Pinselstrich zurück. Fertig beendet das Zeichnen.
 
 Schalte die Wasseroberfläche ein. Öffne anschließend Partikeleffekte → Tiere → Fische und wähle Forellen, Koi, Heringe oder eine Mischung. Mit der Platzierung Automatisch nutzen die Fische die erkannten Wasserflächen oder einen passenden gezeichneten Bereich. Prüfe die Vorschau und übernimm sie für alle.
 
-Die Dachmarkierungen kannst du gleich weiterverwenden. Unter Lichteffekte → Objektschatten stellst du Richtung, Länge und Stärke des Schattenwurfs ein.
+Die Dachmarkierungen kannst du gleich weiterverwenden. Unter Lichteffekte → Objektschatten stellst du Richtung, Länge und Stärke des Schattenwurfs ein. Die Länge bezieht sich auf die kürzere Kartenseite und beträgt für neue Szenen 1,8 %. Bereits gespeicherte Werte bleiben erhalten.
+
+Bei bestehenden Karten einmal „Karte analysieren“ ausführen und die Vorschau prüfen. Manuelle Korrekturen bleiben erhalten. Die Analyse arbeitet mit einer Maske von 256 × 256 Bildpunkten. Kleine, stark strukturierte oder kontrastarme Dächer können fehlen. Rechteckige Plätze und Becken können fälschlich als Dächer erscheinen.
 3. Ein Sturm mit einem ruhigen Auge
 Öffne Partikeleffekte → Wetter → Wolken. Wähle Wolkensturm für kreisende Wolken oder Sandsturm für einen rotierenden Staubwirbel. Unter Mittelpunkt und Orbit setzt du das Zentrum mit einem Klick auf die Karte.
 

@@ -1,4 +1,4 @@
-# Atmosphere FX 0.10.0 für Foundry VTT 14
+# Atmosphere FX 0.15.0 für Foundry VTT 14
 
 ## Bedienkonzept für die Spielleitung
 
@@ -26,7 +26,7 @@ Grundlage sind die öffentlichen Paketbeschreibungen, die FXMaster-Dokumentation
 
 | Funktion | Stand in Atmosphere FX |
 |---|---|
-| Wetter und Umgebung | Regen, Gewitter, Schnee, Schneesturm, Hagel, Nebel, Wolken, Wind, Sandsturm, Herbstlaub, Blasen, Sterne und Glut. Die fünf Grundwetterarten Regen, Gewitter, Schnee, Nebel und Sandsturm teilen sich weiterhin einen aktiven Platz. |
+| Wetter und Umgebung | Regen, Gewitter, Schnee, Schneesturm, Hagel, Nebel, Wolken, Wind, Sandsturm, Herbstlaub, Blasen, Sterne und Glut. Regen, Gewitter, Schnee, Nebel und Sandsturm lassen sich gleichzeitig einschalten und getrennt regeln. |
 | Tiere | Vögel, Adler, Raben, Fledermäuse, Ratten, Spinnen, Frösche, Eidechsen, Schmetterlinge und Fische. Die neuen Adler und Fische sind prozedural gezeichnet. |
 | Grundfilter | Überstrahlung, Farbstimmung, Wetterleuchten, alter Film mit Sepia, Unterwasser und Erdbeben. Nebel bleibt unter Wetter. Predator und die separate API-Verwaltung entfallen auf Wunsch. |
 | Ebenen und Bereiche | Eigene Effektgruppen mit Sortierung und optionaler Einschränkung auf eine Foundry-Szenenebene. Kreis, Rechteck, Ellipse und Polygon einer Region lassen sich einmalig übernehmen. Keine dauerhaft synchronisierten Region-Behaviors oder freie Einsortierung zwischen Foundry-Raster, Tokens und Dächern. |

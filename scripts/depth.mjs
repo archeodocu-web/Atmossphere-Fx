@@ -5,7 +5,7 @@ export function arrange(fx){
  const dark=canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0;
  fx.root.sortableChildren=true;
  for(const [name,g] of Object.entries(fx.groups)){
- const key=({sun:"clouds",cover:"weatherShade",darkness:"dark",light:s.lightMode,weather:s.weather,ripples:"water"})[name]||name;
+ const key=({sun:"clouds",cover:"weatherShade",darkness:"dark",light:s.lightMode,ripples:"water"})[name]||name;
  const depth=s.depth?.[key]??"auto";
  g.zIndex=depth==="auto"?(levels[key]??levels[name]??1):Number(depth);
  g.visible=!s.night?.[key]||dark>=(s.threshold?.[key]??.6);
@@ -14,9 +14,7 @@ export function arrange(fx){
  const allowed=k=>!s.levels?.[k]||s.levels[k]===current;
  g.visible&&=allowed(key);
  if(name==="sun")g.visible&&=allowed("sky");
- if(name==="cover"||name==="ripples")g.visible&&=allowed(s.weather);
  g.nightAllowed=g.visible;
- if(name==="cover"||name==="ripples")g.visible&&=!s.night?.[s.weather]||dark>=(s.threshold?.[s.weather]??.6);
  if(name==="sun")g.visible&&=!s.night?.sky||dark>=(s.threshold?.sky??.6);
  }
  fx.root.sortChildren();

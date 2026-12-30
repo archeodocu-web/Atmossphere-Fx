@@ -5,17 +5,17 @@ import {decode,TYPES} from "./analysis.mjs";
 import {surfaces} from "./surfaces.mjs";
 import {normalize} from "./motion.mjs";
 import {animals,extras,defaults,directions} from "./ambient.mjs";
-const weather={rain:"Regen",storm:"Gewitter",fog:"Nebel",snow:"Schnee",sand:"Sandsturm"};
+import {weather,weatherFields,selectedWeather} from "./weather.mjs";
 const light={sun:"Sonnenstrahlen",moon:"Mondschein",dusk:"Abendlicht",magic:"Farblicht"};
 const icons={eagle:"feather",fish:"fish",custom:"image",summer:"leaf",petal:"seedling",crystal:"gem",ghost:"ghost",fire:"fire",fireworks:"burst",ice:"icicles",aurora:"rainbow",shadow:"ghost",electric:"plug",dust:"smog",lava:"volcano",bolt:"bolt",butterfly:"leaf",rat:"paw",lizard:"dragon",raven:"feather",rain:"cloud-rain",storm:"cloud-bolt",fog:"smog",snow:"snowflake",sand:"tornado",sun:"sun",moon:"moon",magic:"wand-magic-sparkles",dusk:"cloud-sun",bird:"dove",frog:"frog",spider:"spider",bat:"feather",wind:"wind",water:"water",sky:"cloud",spark:"star",glow:"lightbulb",caustic:"water",cast:"house",weatherShade:"cloud",clouds:"cloud-sun",dark:"circle-half-stroke"};
 const names={...weather,...light,...animals,...extras,wind:"Wind",water:"Wasseroberfläche",sky:"Wolken",cast:"Objektschatten",clouds:"Wolkenschatten",dark:"Karte abdunkeln",weatherShade:"Wetterabdunklung"};
 const base=normalize();
 const modes={straight:"Geradeaus",cw:"Im Uhrzeigersinn",ccw:"Gegen den Uhrzeigersinn",still:"Am Ort"};
-const props={weather:["weatherMotion","weatherAngle","weatherSpeed","weatherDensity","weatherOpacity","weatherSize","flashes","flashStrength","flashInterval"],lightMode:["lightDirection","lightIntensity","lightFocus","lightSpeed","lightDuration","lightColor","rayStrength","lightWash"]};
+const props={weather:weatherFields,lightMode:["lightDirection","lightIntensity","lightFocus","lightSpeed","lightDuration","lightColor","rayStrength","lightWash"]};
 export function prepare(d){
  if(!d.sky)d.sun=false;
  d.castStrength??=.72;d.castBlur??=.0015;d.skyLayers??=3;d.waterMode??="glint";d.waterAngle??=90;d.waterPath??=[];d.sounds??={};d.sources??={};d.colors??={};d.night??={};d.threshold??={};d.depth??={};d.levels??={};d.rank??={};
- d.blueRoofs??=true;d.bank??={};d.ambient??={};
+ delete d.blueRoofs;d.weatherEffects=selectedWeather(d);d.bank??={};d.ambient??={};
  for(const [field,list] of [["weather",weather],["lightMode",light]])for(const key of Object.keys(list)){
   const src=d[field]===key?d:base;
   d.bank[key]??=Object.fromEntries(props[field].map(k=>[k,src[k]]));
@@ -28,7 +28,7 @@ export function prepare(d){
  return d;
 }
 export function active(d,k){
- if(weather[k])return d.weather===k&&d.weatherOn!==false;
+ if(weather[k])return d.weatherEffects.includes(k);
  if(light[k])return d.lightMode===k&&d.lightOn!==false;
  if(animals[k]||extras[k])return d.ambient[k].on;
  return d[({clouds:"sun",dark:"darkOn"})[k]||k];
@@ -37,9 +37,14 @@ export function toggle(d,k){
  if(k==="clouds"&&!d.sky)return;
  const on=!active(d,k);
  if(k==="sky"&&!on)d.sun=false;
- if(weather[k]||light[k]){
-  const field=weather[k]?"weather":"lightMode";
-  d[field]=k;d[weather[k]?"weatherOn":"lightOn"]=on;Object.assign(d,d.bank[k]);
+ if(weather[k]){
+  d.weatherEffects=on?[...d.weatherEffects,k]:d.weatherEffects.filter(key=>key!==k);
+  // Mirror the last active card for clients that only understand one effect.
+  d.weather=d.weatherEffects.at(-1)??"none";
+  d.weatherOn=!!d.weatherEffects.length;
+  if(d.weatherOn)Object.assign(d,d.bank[d.weather]);
+ }else if(light[k]){
+  d.lightMode=k;d.lightOn=on;Object.assign(d,d.bank[k]);
  }else if(animals[k]||extras[k])d.ambient[k].on=on;
  else d[({clouds:"sun",dark:"darkOn"})[k]||k]=on;
 }
@@ -57,7 +62,7 @@ function icon(k,mode){
 }
 function card(d,k){
  const amb=animals[k]||extras[k],o=amb?d.ambient[k]:d.bank[k]||d;
- const range=(key,title,max=1,min=0,step=.05,unit="%")=>`<label>${title}<output data-unit="${unit}">${unit==="%"?Math.round(o[key]*100):Number(o[key])}${unit}</output><input data-prop="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${Number(o[key])}"></label>`;
+ const range=(key,title,max=1,min=0,step=.05,unit="%")=>`<label>${title}<output data-unit="${unit}">${unit==="%"?Math.round(o[key]*1000)/10:Number(o[key])}${unit}</output><input data-prop="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${Number(o[key])}"></label>`;
  const select=(key,title,values)=>`<label>${title}<select data-prop="${key}">${Object.entries(values).map(([v,t])=>`<option value="${v}" ${String(o[key])===v?"selected":""}>${t}</option>`).join("")}</select></label>`;
  const angle=key=>range(key,"Zielrichtung · 0° Nord, 90° Ost",359,0,1,"°");
  const speed=key=>range(key,"Tempo",3,0,.05,"×");
@@ -81,7 +86,7 @@ function card(d,k){
  }else if(light[k]){
  target="light";body=angle("lightDirection")+range("lightIntensity","Intensität")+range("lightWash","Flächenlicht")+range("rayStrength","Strahlenstärke")+range("lightFocus","Bündelung")+speed("lightSpeed")+select("lightDuration","Dauer",{0:"Dauerlicht",5:"5 s",15:"15 s",30:"30 s",60:"1 min",180:"3 min"});
  body+='<button data-repeat>Neu starten</button>';
- }else if(k==="cast"){body=`<div class="afx-cast"><small data-cast-status></small><label><input type="checkbox" data-roof> Blaue Dächer erkennen</label><button data-act="shadowAnalyze">Karte analysieren</button><button data-act="shadowMap">Dach malen</button><button data-act="preview">Masken anzeigen</button></div>`+range("castStrength","Schattenstärke")+angle("shadowAngle")+range("shadowLength","Länge",.16,0,.005)+range("castBlur","Kantenweichheit",.008,0,.0005,"");target="sun"}
+ }else if(k==="cast"){body=`<div class="afx-cast"><small data-cast-status></small><button data-act="shadowAnalyze">Karte analysieren</button><button data-act="shadowMap">Dach malen</button><button data-act="preview">Masken anzeigen</button></div>`+range("castStrength","Schattenstärke")+angle("shadowAngle")+range("shadowLength","Länge",.16,0,.001)+range("castBlur","Kantenweichheit",.008,0,.0005,"");target="sun"}
  else if(k==="clouds"){body=range("cloudOpacity","Deckkraft")+'<small>Nur bei sichtbaren Wolken unter Wetter aktiv.</small>';target="sky"}
  else if(k==="weatherShade"){body=range("shadeStrength","Stärke");target="weather"}
  else if(k==="dark"){body='<small>Verdunkelt die Karte außerhalb von Lichtquellen. Ohne Bereich gilt die ganze Szene. Die Tokensicht bleibt unverändert.</small>'+range("darkness","Dunkelheit",.85);target="darkness"}
@@ -112,7 +117,7 @@ export function pages(d){
  return `<section data-page="weather"><div class="afx-cols">
  ${column("Wetter",{...weather,hail:1,blizzard:1,sky:1,wind:1})}
  ${column("Umgebung",{leaves:1,spark:1,bubbles:1,stars:1,firefly:1,summer:1,petal:1,ghost:1,crystal:1,custom:1})}
- ${column("Tiere",animals)}</div><small>Regen, Gewitter, Nebel, Schnee und Sandsturm wechseln einander ab. Die übrigen Effekte lassen sich kombinieren.</small><label>Wetterqualität<select name="quality">${["low","medium","high"].map((v,i)=>'<option value="'+v+'" '+(v===d.quality?'selected':'')+'>'+["Niedrig","Mittel","Hoch"][i]+'</option>').join("")}</select></label></section>
+ ${column("Tiere",animals)}</div><small>Schalte mehrere Wettereffekte gleichzeitig ein, etwa Regen und Nebel. Jeder Effekt hat eigene Regler. Wetterbereiche gelten gemeinsam.</small><label>Wetterqualität<select name="quality">${["low","medium","high"].map((v,i)=>'<option value="'+v+'" '+(v===d.quality?'selected':'')+'>'+["Niedrig","Mittel","Hoch"][i]+'</option>').join("")}</select></label></section>
  <section data-page="terrain"><div class="afx-brush"><strong>Ufer korrigieren</strong><button data-act="analyze">Karte analysieren</button><button data-act="preview">Masken anzeigen</button><button data-act="waterBrush">Wasser malen</button><button data-act="dryBrush">Wasser entfernen</button><button data-act="shadowMap">Dach malen</button></div><small>Male über fehlende Flussstücke oder falsch erkanntes Blau. Fertig beendet das Zeichnen. Für alle übernehmen speichert die Korrektur. Ein eigener Wasserbereich hat Vorrang vor der Analyse.</small><div class="afx-cols">${column("Wasser und Eis",{water:1,caustic:1,ice:1})}${column("Elemente",{lava:1,fire:1,dust:1,electric:1,bolt:1})}${column("Himmel und Magie",{aurora:1,fireworks:1,shadow:1})}</div></section>
  <section data-page="light"><div class="afx-cols afx-light-cols">${column("Licht",{...light,glow:1})}${column("Schatten",{cast:1,clouds:1,weatherShade:1,dark:1})}</div></section>
  <section data-page="layers"></section>
@@ -240,7 +245,7 @@ export function bindCards(panel,d,refresh,restart){
  const key=el.dataset.prop,v=el.type==="range"||key==="lightDuration"||key==="skyLayers"?Number(el.value):el.type==="checkbox"?el.checked:el.value;
  const o=d.bank[k]||d.ambient[k]||d;o[key]=v;
  if(key==="species")a.querySelector(".afx-art").style.backgroundPosition=iconPosition(k,v);
- if(d.bank[k]&&active(d,k)){d[key]=v;if(light[k])restart()}
+ if(d.bank[k]&&active(d,k)&&(!weather[k]||k===d.weather)){d[key]=v;if(light[k])restart()}
  sync();if(active(d,k))refresh();
  };
  }

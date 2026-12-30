@@ -5,7 +5,7 @@ import {openLive,registerLive,disposeLive,play} from "./live.mjs";
 import {openFilters,stopFilters,syncFilters,snapshot} from "./filters.mjs";
 import {prepare,pages,bindCards,layerList} from "./cards.mjs";
 import {loadAnimals,animals,extras,labels,defaults} from "./ambient.mjs";
-import {SIZE,TYPES,classify,encode,decode,cleanLabels,removeSmallWater,applyLocks} from "./analysis.mjs";
+import {SIZE,TYPES,analyzeMap,encode,decode,applyLocks} from "./analysis.mjs";
 import {normalize,clockMs} from "./motion.mjs";
 import {AtmosRenderer} from "./render.mjs";
 import {registerPerformanceSettings} from "./performance.mjs";
@@ -102,6 +102,7 @@ async function tool(key){
  if(key==="trash"){
  if(!confirm("Partikel, Wetter, Wasseroberfläche und Tiere abschalten? Andere Flächeneffekte, Licht, Filter und Bereiche bleiben erhalten."))return;
  const clear=d=>{
+ d.weatherEffects=[];d.weather="none";
  d.weatherOn=d.water=d.wind=d.sky=d.sun=false;
  for(const k of Object.keys(labels).filter(k=>!["glow","caustic","lava","fire","ice","electric","shadow","dust","aurora","bolt","fireworks"].includes(k)))d.ambient[k].on=false;
  return d;
@@ -185,13 +186,12 @@ function openPanel() {
     </section><section data-page="map"><h3>Flächen</h3>
     <label><input type="checkbox" name="analysisClean" ${field("analysisClean",draft.analysisClean)}> Eigene FX in Maskenvorschau ausblenden</label>
     <small>Die Analyse liest das Hintergrundbild direkt. Manuelle Korrekturen bleiben bei erneuter Analyse erhalten.</small>
-    <label><input name="blueRoofs" type="checkbox" ${draft.blueRoofs?"checked":""}> Dunkelblaue Dächer erkennen</label>
     <div class="row"><button data-act="analyze">Karte analysieren</button><button data-act="preview">Masken anzeigen</button><button data-act="original">Eigene FX aus/an</button></div>
     <label>Malwerkzeug<select name="brush">${options([["1","Wasser"],["2","Sand"],["3","Dach"],["4","Vegetation"],["5","Trockenfläche"],["6","Stein"],["0","Keine Zuordnung"],["7","Automatisch neu zulassen"]],"1")}</select></label>
     <label>Pinselgröße <input type="range" name="radius" min="1" max="24" value="4"></label>
     <button data-act="paint">Fläche bearbeiten</button>
     <small>Blau = Wasser, Gelb = Sand, Rot = Dach, Grün = Vegetation, Braun = Trockenfläche, Grau = Stein. Trockenflächen sperren Wetter.</small>
-    <small>Analyse schätzt Flächen anhand ihrer Farben, erkennt keine Gebäudeformen. Flächen bei Bedarf korrigieren.</small>
+    <small>Die Analyse sucht kompakte Dachformen mit klaren Kanten in allen Farben. Flächen bei Bedarf korrigieren.</small>
     </section><section data-page="performance"><h3>Lokale Leistung</h3>
     <small>Diese Einstellungen gelten nur für diesen Browser. Die Szene bleibt für alle gleich. Spieler finden die Regler auch in den Foundry-Moduleinstellungen.</small>
     <label>Profil<select name="localProfile"></select></label>
@@ -235,10 +235,6 @@ function openPanel() {
   }
   panel.showSection=switchTab;
   switchTab(lastSection);showMissing();
-  const roof=panel.querySelector("[data-roof]");
-  roof.checked=!!draft.blueRoofs;
-  roof.onchange=()=>draft.blueRoofs=local("blueRoofs").checked=roof.checked;
-  local("blueRoofs").onchange=()=>draft.blueRoofs=roof.checked=local("blueRoofs").checked;
   bindCards(panel,draft,()=>{originalView=false;refresh()},restartLight);
   const win=panel,head=win.querySelector("header"),scene=canvas.scene;
   function place(x,y){
@@ -318,7 +314,7 @@ function openPanel() {
     const out=e.target.closest("label")?.querySelector("output");
     if(out) {
       const unit=out.dataset.unit??(e.target.name==="weatherSpeed"?"×":"°");
-      out.textContent=(unit==="%"?Math.round(e.target.value*100):e.target.value)+unit;
+      out.textContent=(unit==="%"?Math.round(e.target.value*1000)/10:e.target.value)+unit;
     }
   });
   local("feather").oninput=e=>feather=Number(e.target.value);
@@ -368,22 +364,22 @@ function openPanel() {
         const bg=canvas.primary?.backgroundSource;
         const src=canvas.level?.background?.src || scene.background?.src || bg?.resource?.source || bg?.resource || bg;
         if(!src) throw new Error("Die Szene hat kein Hintergrundbild.");
-        draft.blueRoofs=local("blueRoofs").checked;
-        const bytes=await analyze(src,draft.blueRoofs);
+        const bytes=await analyze(src);
         if(canvas.scene!==scene || !draft || panel!==targetPanel) return;
         originalView=false;
-        draft.mask=encode(applyLocks(bytes,decode(draft.locks)));
+        const labelsWithLocks=applyLocks(bytes,decode(draft.locks));
+        draft.mask=encode(labelsWithLocks);
         if(!panel)return;
         if(act==="shadowAnalyze"){
           refresh(false);
-          if(bytes.includes(TYPES.roof)){
+          if(labelsWithLocks.includes(TYPES.roof)){
             if(!draft.cast)panel.querySelector('[data-effect="cast"] .power').click();
             ui.notifications.info("Dachflächen erkannt. Prüfe die Schatten in der Vorschau.");
           }else ui.notifications.warn("Keine Dachflächen erkannt. Bitte Dächer einzeichnen.");
           return;
         }
         panel.dataset.preview="yes";refresh(true);
-        ui.notifications.info("Farbvorschläge erstellt. Prüfen und bei Bedarf bearbeiten.");return;
+        ui.notifications.info("Flächen erkannt. Prüfen und bei Bedarf bearbeiten.");return;
       }
       if(act==="paint") {
         const brush=Number(panel.querySelector('[name="brush"]').value);
@@ -401,7 +397,7 @@ function openPanel() {
     } catch(err) {error(err);}
   });
 }
-async function analyze(src,blueRoofs) {
+async function analyze(src) {
   let img=src;
   if(typeof src==="string") {
   img=new Image();img.crossOrigin="anonymous";
@@ -409,9 +405,7 @@ async function analyze(src,blueRoofs) {
   }
   const c=document.createElement("canvas");c.width=c.height=SIZE;
   const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,SIZE,SIZE);
-  const rgba=ctx.getImageData(0,0,SIZE,SIZE).data, out=new Uint8Array(SIZE*SIZE);
-  for(let i=0;i<out.length;i++) if(rgba[i*4+3]>64)out[i]=classify(rgba[i*4],rgba[i*4+1],rgba[i*4+2],blueRoofs);
-  return removeSmallWater(cleanLabels(out));
+  return analyzeMap(ctx.getImageData(0,0,SIZE,SIZE).data,img.width/img.height);
 }
 function startPainting(kind,radius) {
   if(!canvas.ready||!layer) return;

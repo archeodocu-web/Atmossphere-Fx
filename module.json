@@ -2,7 +2,7 @@
   "id": "atmosphere-fx",
   "title": "Atmosphere FX",
   "description": "Szenenwetter, Wasser, Token-Auren, Licht, Kamerafilter, Live-Aktionen und Präsentationen für Foundry VTT 14.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "socket": true,
   "compatibility": {
     "minimum": "14",
